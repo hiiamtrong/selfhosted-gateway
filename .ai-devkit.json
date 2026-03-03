@@ -1,0 +1,17 @@
+{
+  "version": "0.16.0",
+  "environments": [
+    "claude"
+  ],
+  "phases": [
+    "requirements",
+    "design",
+    "planning",
+    "implementation",
+    "testing",
+    "deployment",
+    "monitoring"
+  ],
+  "createdAt": "2026-03-03T14:50:12.784Z",
+  "updatedAt": "2026-03-03T14:50:12.819Z"
+}
