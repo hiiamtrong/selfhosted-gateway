@@ -3,10 +3,10 @@
 Home server infrastructure (Ubuntu on Proxmox).
 
 ```bash
-# Xem LAN IP hiện tại của server
+# Get current LAN IP of the server
 hostname -I | awk '{print $1}'
 
-# Xem Tailscale IP hiện tại của server
+# Get current Tailscale IP of the server
 tailscale ip -4
 ```
 
@@ -31,7 +31,7 @@ Internet
 | Postgres | `postgres.yourdomain.com:5432` | user/pass in `services/postgres/.env` |
 | MongoDB | `mongodb.yourdomain.com:27017` | user/pass in `services/mongodb/.env` |
 
-> **DB access requires Tailscale** — `redis/postgres/mongodb.yourdomain.com` resolve to Tailscale IP của server (`tailscale ip -4`).
+> **DB access requires Tailscale** — `redis/postgres/mongodb.yourdomain.com` resolve to the server's Tailscale IP (`tailscale ip -4`).
 
 ---
 
@@ -45,39 +45,39 @@ Internet
 
 ### 1. Proxmox CPU Type (Required for MongoDB 5+)
 
-VM → Hardware → Processors → **Type: `host`** (không phải kvm64).
-Thiếu bước này MongoDB sẽ crash với "Illegal instruction" vì thiếu AVX.
+VM → Hardware → Processors → **Type: `host`** (not kvm64).
+Without this, MongoDB will crash with "Illegal instruction" due to missing AVX support.
 
 ### 2. Cloudflare Tunnel
 
 1. [Zero Trust Dashboard](https://one.dash.cloudflare.com) → Networks → Tunnels → **Create tunnel**
-2. Đặt tên `home-server`, copy **Tunnel Token**
-3. Tab **Public Hostnames**: thêm route `*.yourdomain.com` → `http://traefik:80`
-4. DNS: thêm CNAME `*` → `<tunnel-uuid>.cfargotunnel.com` (**Proxied**)
+2. Name it `home-server`, copy the **Tunnel Token**
+3. **Public Hostnames** tab: add route `*.yourdomain.com` → `http://traefik:80`
+4. DNS: add CNAME `*` → `<tunnel-uuid>.cfargotunnel.com` (**Proxied**)
 
 ### 3. Tailscale
 
 ```bash
-# Trên server
+# On the server
 curl -fsSL https://tailscale.com/install.sh | sudo sh
-sudo tailscale up   # mở URL in ra, đăng nhập browser
-tailscale ip -4     # ghi lại IP này, dùng ở bước 4
+sudo tailscale up   # open the printed URL, log in via browser
+tailscale ip -4     # note this IP, used in step 4
 ```
 
 ```bash
-# Trên máy dev (macOS)
+# On dev machine (macOS)
 brew install tailscale
-sudo tailscale up   # đăng nhập cùng account
+sudo tailscale up   # log in with the same account
 ```
 
-### 4. DNS Records cho DB
+### 4. DNS Records for DBs
 
 ```bash
-# Lấy Tailscale IP của server
+# Get server Tailscale IP
 TS_IP=$(tailscale ip -4)
 echo "Tailscale IP: $TS_IP"
 
-# Lấy Zone ID từ Cloudflare Dashboard → domain → Overview → Zone ID
+# Get Zone ID from Cloudflare Dashboard → domain → Overview → Zone ID
 CF_TOKEN="<api_token>"   # My Profile → API Tokens → Edit zone DNS
 ZONE_ID="<zone_id>"
 
@@ -90,23 +90,23 @@ for sub in redis postgres mongodb; do
 done
 ```
 
-> **Nếu IP đổi** (Tailscale IP thực ra ổn định, nhưng nếu cần cập nhật):
+> **If the IP changes** (Tailscale IPs are stable, but if you need to update):
 > ```bash
-> # Thay vì POST (tạo mới), dùng PUT với record ID
-> # Lấy record ID: curl .../dns_records?name=redis.yourdomain.com
-> # Sau đó: curl -X PUT .../dns_records/<id> --data '{"content":"<new_ip>"}'
+> # Instead of POST (create), use PUT with the record ID
+> # Get record ID: curl .../dns_records?name=redis.yourdomain.com
+> # Then: curl -X PUT .../dns_records/<id> --data '{"content":"<new_ip>"}'
 > ```
 
 ### 5. Deploy Gateway
 
 ```bash
-# Trên server
+# On the server
 git clone <repo> ~/gateway
 cd ~/gateway
 
 cp .env.example .env
-# Điền vào .env:
-#   TUNNEL_TOKEN=<từ bước 2>
+# Fill in .env:
+#   TUNNEL_TOKEN=<from step 2>
 #   DOMAIN=yourdomain.com
 #   TRAEFIK_DASHBOARD_CREDENTIALS=<htpasswd -nb admin yourpassword, escape $ → $$>
 
@@ -118,17 +118,17 @@ docker compose up -d
 ```bash
 # Redis
 cp services/redis/.env.example services/redis/.env
-# Điền REDIS_PASSWORD
+# Fill in REDIS_PASSWORD
 cd ~/services/redis && docker compose up -d
 
 # Postgres
 cp services/postgres/.env.example services/postgres/.env
-# Điền POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
+# Fill in POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
 cd ~/services/postgres && docker compose up -d
 
 # MongoDB
 cp services/mongodb/.env.example services/mongodb/.env
-# Điền MONGO_ROOT_USER, MONGO_ROOT_PASSWORD
+# Fill in MONGO_ROOT_USER, MONGO_ROOT_PASSWORD
 cd ~/services/mongodb && docker compose up -d
 ```
 
@@ -148,7 +148,7 @@ bash scripts/smoke-test.sh
 ├── docker-compose.yml          # Gateway: cloudflared + traefik + portainer
 ├── traefik/
 │   └── traefik.yml             # Traefik static config (entrypoints, docker provider)
-├── .env.example                # Template cho gateway secrets
+├── .env.example                # Template for gateway secrets
 ├── .gitignore                  # .env gitignored
 ├── scripts/
 │   └── smoke-test.sh           # 12 automated test cases
@@ -166,7 +166,7 @@ bash scripts/smoke-test.sh
 
 ## Adding a New HTTP Service
 
-Chỉ cần thêm Docker labels — **không cần thay đổi DNS** (wildcard đã cover):
+Just add Docker labels — **no DNS changes needed** (wildcard already covers it):
 
 ```yaml
 services:
@@ -186,29 +186,29 @@ networks:
 
 ## Adding a New TCP Service
 
-1. Thêm entrypoint vào `traefik/traefik.yml`
-2. Thêm port vào `docker-compose.yml` (Traefik ports)
-3. Thêm TCP router labels vào service
-4. Thêm A record DNS → `$(tailscale ip -4)` (Tailscale IP của server)
+1. Add entrypoint to `traefik/traefik.yml`
+2. Add port to `docker-compose.yml` (Traefik ports)
+3. Add TCP router labels to the service
+4. Add A record DNS → `$(tailscale ip -4)` (server's Tailscale IP)
 
 ## SSH Access
 
 ```
 Host home-server
-    HostName <LAN IP của server, xem: hostname -I>
+    HostName <server LAN IP, see: hostname -I>
     User ubuntu
     ProxyJump <your-proxmox-jump-host>
     StrictHostKeyChecking no
 ```
 
-> Nếu không nhớ LAN IP: SSH vào Proxmox → xem IP của VM, hoặc check router admin panel.
+> If you forgot the LAN IP: SSH into Proxmox → check the VM's IP, or check the router admin panel.
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `traefik.yourdomain.com` không load | Cloudflare Tunnel down | `docker logs gateway-cloudflared-1` |
-| Portainer blank / no data | CSRF issue | Kiểm tra `X-Forwarded-Proto` middleware |
-| MongoDB crash "Illegal instruction" | Proxmox CPU type kvm64, thiếu AVX | Đổi CPU type → `host` trong Proxmox |
-| DB timeout từ ngoài | Tailscale chưa kết nối | `tailscale status` trên cả 2 máy |
+| `traefik.yourdomain.com` not loading | Cloudflare Tunnel down | `docker logs gateway-cloudflared-1` |
+| Portainer blank / no data | CSRF issue | Check `X-Forwarded-Proto` middleware |
+| MongoDB crash "Illegal instruction" | Proxmox CPU type kvm64, missing AVX | Change CPU type → `host` in Proxmox |
+| DB timeout from outside | Tailscale not connected | `tailscale status` on both machines |
 | DNS NXDOMAIN | Negative cache | `dig @1.1.1.1 traefik.yourdomain.com` |
